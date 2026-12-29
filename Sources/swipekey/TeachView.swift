@@ -22,8 +22,7 @@ struct TeachView: View {
 
     /// The global value for this kind of gesture.
     private var current: Double {
-        if case .pinch = gesture { return store.config.pinchThreshold }
-        return store.config.swipeThreshold
+        store.config.globalThreshold(for: gesture)
     }
 
     private var proposal: Double { Teach.proposal(for: gesture, examples: session.examples, current: current) }
@@ -172,19 +171,12 @@ struct TeachView: View {
     }
 
     private var summary: String {
-        let now = Self.percent(current), next = Self.percent(proposal)
+        let now = Percent.text(current), next = Percent.text(proposal)
         if proposal == current {
             return gesture.fingers >= 3
                 ? "Your examples already clear the current setting (\(now) of the trackpad) easily: nothing to change."
                 : "Two-finger gestures never get easier than the current setting (\(now) of the trackpad), so it stays."
         }
         return "It will fire after \(next) of the trackpad instead of \(now)."
-    }
-
-    /// "5%", "4.8%", "12%": one decimal under 10%, none when it's zero.
-    static func percent(_ value: Double) -> String {
-        let tenths = (value * 1000).rounded()
-        if tenths >= 100 || tenths.truncatingRemainder(dividingBy: 10) == 0 { return String(format: "%.0f%%", value * 100) }
-        return String(format: "%.1f%%", tenths / 10)
     }
 }

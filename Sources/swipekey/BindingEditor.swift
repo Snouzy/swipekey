@@ -13,6 +13,9 @@ struct BindingEditor: View {
     @State private var reached: Int
     @State private var pickByHand = false
     @State private var teaching = false
+    /// The percentage as it's being typed; nil shows the draft's own.
+    @State private var typedDistance: String?
+    @FocusState private var typingDistance: Bool
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
 
@@ -98,7 +101,7 @@ struct BindingEditor: View {
         switch step {
         case 1: return draft.gesture != nil
         case 2: return draft.action != nil && draft.actionError == nil
-        default: return draft.binding != nil
+        default: return draft.binding != nil && !badDistance
         }
     }
 
@@ -279,30 +282,48 @@ struct BindingEditor: View {
         }
     }
 
-    /// How far this gesture must go, and Teach to set it from examples.
+    private var badDistance: Bool { typedDistance.map { Percent.parse($0) == nil } ?? false }
+
+    /// How far this gesture must go: typed as a percentage, or set from examples with Teach.
     private func sensitivity(for binding: KeyBinding) -> some View {
-        let global: Double
-        if case .pinch = binding.gesture { global = store.config.pinchThreshold } else { global = store.config.swipeThreshold }
-        return HStack(spacing: 10) {
-            Image(systemName: "hand.point.up.left").foregroundStyle(Theme.accent)
-            if let taught = binding.threshold {
-                Text("Taught: fires after \(TeachView.percent(Teach.effective(taught, for: binding.gesture, global: global))) of the trackpad")
-            } else {
-                Text("Fires after \(TeachView.percent(global)) of the trackpad (default)")
+        let shown = Percent.number(binding.distance(global: store.config.globalThreshold(for: binding.gesture)))
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "hand.point.up.left").foregroundStyle(Theme.accent)
+                Text("Fires after")
+                TextField("", text: Binding(
+                    get: { typedDistance ?? shown },
+                    // The field also writes back what it already shows, on focus or Return: not a change.
+                    set: { text in
+                        guard text != typedDistance ?? shown else { return }
+                        typedDistance = text
+                        if let value = Percent.parse(text) { draft.setExact(value) }
+                    }
+                ))
+                .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 52)
+                .focused($typingDistance)
+                .onChange(of: typingDistance) { if !$0, !badDistance { typedDistance = nil } }
+                .accessibilityLabel("Distance, in percent of the trackpad")
+                Text(binding.threshold == nil ? "% of the trackpad (default)" : "% of the trackpad")
+                Spacer()
+                if binding.threshold != nil || typedDistance != nil {
+                    Button("Reset") { typedDistance = nil; draft.teach(nil) }
+                }
+                Button(binding.threshold == nil || binding.exactThreshold ? "Teach…" : "Teach again…") { teaching = true }
             }
-            Spacer()
-            if binding.threshold != nil {
-                Button("Reset") { draft.teach(nil) }
+            if badDistance {
+                Text("Type a number from \(Percent.number(Percent.range.lowerBound)) to \(Percent.number(Percent.range.upperBound)).")
+                    .foregroundStyle(.red)
             }
-            Button(binding.threshold == nil ? "Teach…" : "Teach again…") { teaching = true }
         }
         .font(.callout)
         .padding(10)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.cardBorder))
         .sheet(isPresented: $teaching) {
-            TeachView(store: store, gesture: binding.gesture) { draft.teach($0) }
+            TeachView(store: store, gesture: binding.gesture) { typedDistance = nil; draft.teach($0) }
         }
+        .onDisappear { typedDistance = nil }
     }
 
     private func notes(for binding: KeyBinding) -> [(tag: String, text: String, color: Color)] {

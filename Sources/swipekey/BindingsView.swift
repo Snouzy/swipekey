@@ -130,8 +130,8 @@ struct BindingCard: View {
                     Text("while holding \(Modifiers.symbols(binding.holding).joined(separator: " "))")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if let taught = binding.threshold {
-                    Label("taught · \(TeachView.percent(taught))", systemImage: "hand.point.up.left")
+                if let own = binding.threshold {
+                    Label("\(binding.exactThreshold ? "set by hand" : "taught") · \(Percent.text(own))", systemImage: binding.exactThreshold ? "keyboard" : "hand.point.up.left")
                         .font(.caption).foregroundStyle(Theme.accent)
                 }
             }

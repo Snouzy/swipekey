@@ -14,9 +14,11 @@ public struct BindingDraft: Equatable {
     public var modifiers: Set<String> = []
     public var command = ""
     public var holding: Set<String> = []
-    /// Taught with Teach, for the gesture it was taught on; nil for the global threshold.
+    /// Taught with Teach or typed, for the gesture it was set on; nil for the global threshold.
     public private(set) var threshold: Double?
-    private var taughtFor: Gesture?
+    /// Typed rather than taught (see `Binding.exactThreshold`).
+    private var exact = false
+    private var setFor: Gesture?
 
     public init() {}
 
@@ -32,17 +34,23 @@ public struct BindingDraft: Equatable {
         }
         holding = Set(binding.holding.map(KeyCodes.canonicalModifier))
         threshold = binding.threshold
-        taughtFor = binding.gesture
+        exact = binding.exactThreshold
+        setFor = binding.gesture
     }
 
     /// Sets the taught distance for the current gesture (nil: back to the global threshold).
     public mutating func teach(_ value: Double?) {
         threshold = value
-        taughtFor = gesture
+        exact = false
+        setFor = gesture
     }
 
-    /// The taught distance, if it was taught on the gesture now chosen.
-    public var taughtThreshold: Double? { taughtFor == gesture ? threshold : nil }
+    /// Sets the distance typed for the current gesture, used as is.
+    public mutating func setExact(_ value: Double) {
+        threshold = value
+        exact = true
+        setFor = gesture
+    }
 
     /// Takes a gesture done on the trackpad (or picked by hand).
     public mutating func record(_ gesture: Gesture) {
@@ -83,7 +91,9 @@ public struct BindingDraft: Equatable {
     /// The finished binding, or nil while a part is missing or invalid.
     public var binding: Binding? {
         guard let gesture, let action, actionError == nil else { return nil }
-        return Binding(gesture: gesture, holding: KeyCodes.orderedModifiers(holding), action: action, threshold: taughtThreshold)
+        // A distance only goes with the gesture it was set on.
+        let own = setFor == gesture ? threshold : nil
+        return Binding(gesture: gesture, holding: KeyCodes.orderedModifiers(holding), action: action, threshold: own, exactThreshold: own != nil && exact)
     }
 }
 

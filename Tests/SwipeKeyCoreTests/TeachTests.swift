@@ -91,6 +91,44 @@ final class TaughtThresholdTests: XCTestCase {
         XCTAssertNil(draft.binding?.threshold)
     }
 
+    func testATypedValueAppliesAsIs() throws {
+        XCTAssertEqual(Binding(gesture: up3, action: harmless, threshold: 0.2, exactThreshold: true).distance(global: 0.12), 0.2)
+        XCTAssertEqual(Binding(gesture: left2, action: harmless, threshold: 0.03, exactThreshold: true).distance(global: 0.12), 0.03)
+        XCTAssertEqual(Binding(gesture: up3, action: harmless, threshold: 0.2).distance(global: 0.12), 0.12, "taught: bounded")
+        XCTAssertEqual(Binding(gesture: up3, action: harmless).distance(global: 0.12), 0.12)
+
+        let stricter = Config(swipeThreshold: 0.12, bindings: [Binding(gesture: up3, action: harmless, threshold: 0.2, exactThreshold: true)])
+        XCTAssertFalse(try fires(stricter, held: [], dy: 0.15))
+        XCTAssertTrue(try fires(stricter, held: [], dy: 0.21))
+        let easier = Config(swipeThreshold: 0.12, bindings: [Binding(gesture: up3, action: harmless, threshold: 0.02, exactThreshold: true)])
+        XCTAssertTrue(try fires(easier, held: [], dy: 0.03), "under Teach's floor")
+    }
+
+    func testATypedValueStaysTypedInTheConfig() throws {
+        let typed = Binding(gesture: up3, action: harmless, threshold: 0.2, exactThreshold: true)
+        XCTAssertEqual(try JSONDecoder().decode(Binding.self, from: JSONEncoder().encode(typed)), typed)
+        XCTAssertEqual(BindingDraft(typed).binding, typed)
+        let taught = Binding(gesture: up3, action: harmless, threshold: 0.07)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(taught), as: UTF8.self).contains("exactThreshold"))
+    }
+
+    func testTypingThenTeachingOrResetting() {
+        var draft = BindingDraft(Binding(gesture: up3, action: .key("return", modifiers: [])))
+        draft.setExact(0.2)
+        XCTAssertEqual(draft.binding?.threshold, 0.2)
+        XCTAssertEqual(draft.binding?.exactThreshold, true)
+        draft.direction = .down
+        XCTAssertNil(draft.binding?.threshold, "typed for swipe up, not down")
+        XCTAssertEqual(draft.binding?.exactThreshold, false)
+        draft.direction = .up
+        draft.teach(0.05)
+        XCTAssertEqual(draft.binding?.exactThreshold, false, "taught values keep their bounds")
+        draft.setExact(0.2)
+        draft.teach(nil)
+        XCTAssertNil(draft.binding?.threshold)
+        XCTAssertEqual(draft.binding?.exactThreshold, false)
+    }
+
     func testDraftCarriesTheThreshold() {
         let binding = Binding(gesture: up3, action: .key("return", modifiers: []), threshold: 0.07)
         XCTAssertEqual(BindingDraft(binding).binding, binding)
@@ -214,5 +252,30 @@ final class TeachProposalTests: XCTestCase {
         XCTAssertEqual(Teach.proposal(for: left2, examples: [0.9], current: 0.05), 0.25, "ceiling")
         XCTAssertEqual(Teach.proposal(for: pinchIn2, examples: [0.01], current: 0.03), 0.03)
         XCTAssertEqual(Teach.proposal(for: pinchIn2, examples: [0.5], current: 0.03), 0.15)
+    }
+}
+
+final class PercentTests: XCTestCase {
+    func testParsesWhatPeopleType() {
+        XCTAssertEqual(Percent.parse("5"), 0.05)
+        XCTAssertEqual(Percent.parse("4.8"), 0.048)
+        XCTAssertEqual(Percent.parse("4,8"), 0.048)
+        XCTAssertEqual(Percent.parse(" 12 % "), 0.12)
+        XCTAssertEqual(Percent.parse("4.26"), 0.043, "a tenth of a percent")
+        XCTAssertEqual(Percent.parse("1"), 0.01)
+        XCTAssertEqual(Percent.parse("50"), 0.5)
+    }
+
+    func testRefusesTheRest() {
+        for bad in ["", "%", "abc", "0", "0.5", "-5", "51", "nan", "inf", "1e9", "4.8.1"] {
+            XCTAssertNil(Percent.parse(bad), bad)
+        }
+    }
+
+    func testShowsAtMostOneDecimal() {
+        XCTAssertEqual(Percent.text(0.05), "5%")
+        XCTAssertEqual(Percent.text(0.042), "4.2%")
+        XCTAssertEqual(Percent.text(0.125), "12.5%")
+        XCTAssertEqual(Percent.text(0.12), "12%")
     }
 }

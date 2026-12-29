@@ -6,17 +6,26 @@ public struct Binding: Codable, Equatable {
     /// Empty means the gesture only fires with no modifier held.
     public var holding: [String]
     public var action: ActionSpec
-    /// This gesture's own distance, taught from examples (Teach). Nil: the global threshold.
+    /// This gesture's own distance, taught from examples (Teach) or typed. Nil: the global threshold.
     public var threshold: Double?
+    /// `threshold` was typed by the user: it applies as is, without the bounds of a taught one.
+    public var exactThreshold: Bool
 
-    public init(gesture: Gesture, holding: [String] = [], action: ActionSpec, threshold: Double? = nil) {
+    public init(gesture: Gesture, holding: [String] = [], action: ActionSpec, threshold: Double? = nil, exactThreshold: Bool = false) {
         self.gesture = gesture
         self.holding = holding
         self.action = action
         self.threshold = threshold
+        self.exactThreshold = exactThreshold
     }
 
-    private enum CodingKeys: String, CodingKey { case gesture, holding, action, threshold }
+    /// The distance this binding fires at, next to the `global` one for its kind of gesture.
+    public func distance(global: Double) -> Double {
+        guard let threshold else { return global }
+        return exactThreshold ? threshold : Teach.effective(threshold, for: gesture, global: global)
+    }
+
+    private enum CodingKeys: String, CodingKey { case gesture, holding, action, threshold, exactThreshold }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -24,6 +33,7 @@ public struct Binding: Codable, Equatable {
         holding = try c.decodeIfPresent([String].self, forKey: .holding) ?? []
         action = try c.decode(ActionSpec.self, forKey: .action)
         threshold = try c.decodeIfPresent(Double.self, forKey: .threshold)
+        exactThreshold = try c.decodeIfPresent(Bool.self, forKey: .exactThreshold) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -32,6 +42,7 @@ public struct Binding: Codable, Equatable {
         if !holding.isEmpty { try c.encode(holding, forKey: .holding) }
         try c.encode(action, forKey: .action)
         try c.encodeIfPresent(threshold, forKey: .threshold)
+        if exactThreshold { try c.encode(true, forKey: .exactThreshold) }
     }
 
     /// The gesture plus held modifiers this binding answers to.
@@ -76,6 +87,12 @@ public struct Config: Codable, Equatable {
     }
 
     public enum CodingKeys: String, CodingKey { case swipeThreshold, pinchThreshold, blockScrollWithFingers, bindings, remaps, exclusions, menuBarIcon, dockIcon, editor }
+
+    /// The global distance for this kind of gesture.
+    public func globalThreshold(for gesture: Gesture) -> Double {
+        if case .pinch = gesture { return pinchThreshold }
+        return swipeThreshold
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
