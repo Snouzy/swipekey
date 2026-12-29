@@ -229,7 +229,7 @@ final class HoldingTests: XCTestCase {
         XCTAssertEqual(try keyCodes(engine, held: [.maskCommand, .maskShift]), [53])
     }
 
-    func testUnboundCombinationDoesNothing() throws {
+    func testAnUnboundCombinationHasNoActionsOfItsOwn() throws {
         XCTAssertEqual(try keyCodes(engine(), held: .maskAlternate), [])
     }
 

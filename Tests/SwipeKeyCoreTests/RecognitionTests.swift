@@ -469,3 +469,53 @@ final class EarlyLiftScrollTests: XCTestCase {
         XCTAssertEqual(feed(r, frames), [])
     }
 }
+
+/// A modifier seen held, whether for real or left down by another app's shortcut.
+final class HeldModifierTests: XCTestCase {
+    private let up3 = Gesture.swipe(fingers: 3, direction: .up)
+
+    /// What a slow swipe up by `dy` runs with `held` reported, and what was reported as ignored.
+    private func swipeUp(_ bindings: [Binding], held: CGEventFlags, dy: Double = 0.15) throws -> (ran: [Trigger], ignored: [Trigger]) {
+        let engine = try Engine(config: Config(swipeThreshold: 0.12, bindings: bindings), heldModifiers: { held })
+        var ran: [Trigger] = [], ignored: [Trigger] = []
+        engine.onGesture = { ran.append($0) }
+        engine.onHeldIgnored = { ignored.append($0) }
+        var hand = Hand()
+        engine.handle(hand.frame(Hand.fingers(3), advance: 0.2), device: 1)
+        engine.handle(hand.frame(Hand.fingers(3, dy: dy), advance: 0.2), device: 1)
+        // The engine runs actions on the main queue: this comes after them.
+        let drained = expectation(description: "main queue")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 1)
+        return (ran, ignored)
+    }
+
+    func testAPlainGestureStillFiresWithAModifierItHasNoBindingFor() throws {
+        let plain = Binding(gesture: up3, action: harmless)
+        for held in [CGEventFlags.maskCommand, .maskShift, [.maskControl, .maskAlternate]] {
+            let result = try swipeUp([plain], held: held)
+            XCTAssertEqual(result.ran, [Trigger(gesture: up3, held: [])])
+            XCTAssertEqual(result.ignored, [Trigger(gesture: up3, held: held)])
+        }
+        XCTAssertEqual(try swipeUp([plain], held: []).ignored, [])
+    }
+
+    func testTheBindingForTheModifiersHeldWins() throws {
+        let bindings = [Binding(gesture: up3, action: harmless), Binding(gesture: up3, holding: ["cmd"], action: harmless)]
+        let result = try swipeUp(bindings, held: .maskCommand)
+        XCTAssertEqual(result.ran, [Trigger(gesture: up3, held: .maskCommand)])
+        XCTAssertEqual(result.ignored, [])
+    }
+
+    func testABindingThatNeedsAModifierDoesntFireWithoutIt() throws {
+        let command = Binding(gesture: up3, holding: ["cmd"], action: harmless)
+        XCTAssertEqual(try swipeUp([command], held: []).ran, [])
+        XCTAssertEqual(try swipeUp([command], held: .maskShift).ran, [])
+    }
+
+    func testThePlainGestureKeepsItsOwnDistance() throws {
+        let plain = Binding(gesture: up3, action: harmless, threshold: 0.2, exactThreshold: true)
+        XCTAssertEqual(try swipeUp([plain], held: .maskControl, dy: 0.15).ran, [])
+        XCTAssertEqual(try swipeUp([plain], held: .maskControl, dy: 0.21).ran.count, 1)
+    }
+}

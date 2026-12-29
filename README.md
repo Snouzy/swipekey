@@ -113,7 +113,7 @@ Everything in the config can be changed here without touching the JSON, and ever
 | Field | Values |
 |---|---|
 | `gesture` | `swipe` with `fingers` (2 and up) and `direction` (`up`, `down`, `left`, `right`), or `pinch` with `fingers` (2 and up) and `direction` (`in` toward the centre, `out` apart) |
-| `holding` | optional: modifier keys you hold on the keyboard during the gesture (`cmd`, `shift`, `option`, `control`). The binding fires only with exactly those held, so a plain swipe and a ⌘ + swipe can do different things |
+| `holding` | optional: modifier keys you hold on the keyboard during the gesture (`cmd`, `shift`, `option`, `control`). A plain swipe and a ⌘ + swipe can do different things. When the modifiers held have no binding of their own, the plain one runs |
 | `threshold` | optional, per binding: how far this gesture must go (same units as `swipeThreshold` / `pinchThreshold`), usually set with *Teach…* in Settings. When missing, the global value is used |
 | `exactThreshold` | optional, per binding: `true` uses `threshold` as is. Otherwise it stays within what *Teach…* allows: for three fingers and up never above the global value, for two fingers never below it. Set when you type the percentage in Settings |
 | `action` | `key` with `key` and optional `modifiers` (`cmd`, `shift`, `option`, `control`, `fn`), or `shell` with `command` |

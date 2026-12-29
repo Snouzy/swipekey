@@ -3,7 +3,7 @@ import Foundation
 public struct Binding: Codable, Equatable {
     public var gesture: Gesture
     /// Keyboard modifiers that must be held during the gesture, e.g. `["cmd"]`.
-    /// Empty means the gesture only fires with no modifier held.
+    /// Empty: the plain gesture, also used when the modifiers held have no binding of their own.
     public var holding: [String]
     public var action: ActionSpec
     /// This gesture's own distance, taught from examples (Teach) or typed. Nil: the global threshold.

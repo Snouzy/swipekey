@@ -73,6 +73,7 @@ do { engine = try Engine(config: config) } catch { fail("\(error)") }
 engine.isExcluded = foreground.isExcluded
 engine.onActionError = { gesture, error in log("action for \(gesture) failed: \(error)") }
 engine.onNearMiss = { miss in log("near miss: \(miss)") }
+engine.onHeldIgnored = { seen in log("saw \(seen): no binding for it, running the plain one") }
 
 guard let deviceCount = MultitouchSource.start(engine) else {
     fail("could not load MultitouchSupport.framework")

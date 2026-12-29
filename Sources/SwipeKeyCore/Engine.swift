@@ -69,6 +69,9 @@ public final class Engine {
     /// Called for every bound gesture that fires (used by `--debug` and the menu).
     public var onGesture: ((Trigger) -> Void)?
     public var onActionError: ((Trigger, Error) -> Void)?
+    /// Called on the main queue when a gesture fires its plain binding although modifiers were seen
+    /// held (see `resolve`), with what was seen.
+    public var onHeldIgnored: ((Trigger) -> Void)?
     /// Called on the main queue when a 3+ finger swipe came close but didn't fire.
     public var onNearMiss: ((NearMiss) -> Void)?
 
@@ -115,8 +118,8 @@ public final class Engine {
         // Bound with the modifiers held when the gesture would fire: a binding that needs ⌘ doesn't
         // count, and doesn't lock the session, while ⌘ is up.
         let bound = actions
-        let isBound: IsBound = { bound[Trigger(gesture: $0, held: heldModifiers())] != nil }
-        let own: (Gesture) -> Double? = { ownDistances[Trigger(gesture: $0, held: heldModifiers())] }
+        let isBound: IsBound = { bound[resolve(Trigger(gesture: $0, held: heldModifiers()), in: bound)] != nil }
+        let own: (Gesture) -> Double? = { ownDistances[resolve(Trigger(gesture: $0, held: heldModifiers()), in: bound)] }
         // New gesture types plug in here.
         return (actions, {
             let swipe = SwipeRecognizer(threshold: swipeThreshold, isBound: isBound)
@@ -125,6 +128,14 @@ public final class Engine {
             pinch.taught = own
             return [swipe, pinch]
         })
+    }
+
+    /// The binding a gesture runs: the one for exactly the modifiers held, or else the plain one.
+    /// macOS can report a modifier nobody holds (another app's synthetic shortcut left it down), and
+    /// that must not turn every plain gesture off.
+    private static func resolve(_ seen: Trigger, in actions: [Trigger: [Action]]) -> Trigger {
+        let plain = Trigger(gesture: seen.gesture, held: [])
+        return actions[seen] == nil && actions[plain] != nil ? plain : seen
     }
 
     /// Thread-safe: MultitouchSupport delivers each device's frames on its own thread.
@@ -146,16 +157,22 @@ public final class Engine {
         fingersByDevice[device] = frame.touches.filter(\.isTouching).count
         let gestures = recognizers.flatMap { $0.process(frame) }
         let misses = recognizers.compactMap { $0.takeNearMiss() }
+        // Read modifiers when the gesture fires, not when the action runs on the main queue.
+        let triggers = gestures.map { gesture -> (seen: Trigger, run: Trigger) in
+            let seen = Trigger(gesture: gesture, held: heldModifiers())
+            return (seen, Self.resolve(seen, in: actions))
+        }
         lock.unlock()
 
         for miss in misses {
             DispatchQueue.main.async { self.onNearMiss?(miss) }
         }
 
-        for gesture in gestures {
-            // Read modifiers when the gesture fires, not when the action runs on the main queue.
-            let trigger = Trigger(gesture: gesture, held: heldModifiers())
-            DispatchQueue.main.async { self.fire(trigger) }
+        for (seen, run) in triggers {
+            DispatchQueue.main.async {
+                if run != seen { self.onHeldIgnored?(seen) }
+                self.fire(run)
+            }
         }
     }
 
