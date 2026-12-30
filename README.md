@@ -55,7 +55,7 @@ Then, once:
 2. **Allow it.** `make permissions` opens System Settings → Privacy & Security → Accessibility and shows the app in Finder: drag `Swipekey.app` into the list.
 3. `make restart`, and swipe.
 
-Swipekey puts a small trackpad icon in the menu bar. From it you can pause and resume the gestures, see the last gesture it recognized and your bindings, open the [settings window](#settings-window) (⌘,), edit and reload the config, open the log, and quit. The icon dims while paused and turns into a warning sign if swipekey can't send keystrokes. Quit stops it until your next login; after a crash it restarts by itself.
+Swipekey puts a small trackpad icon in the menu bar. From it you can pause and resume the gestures, see the last gesture it recognized and your bindings, open the [settings window](#settings-window) (⌘,), edit and reload the config, open the log, and quit. The icon dims while paused and turns into a warning sign if swipekey can't send keystrokes. It turns into a lock when another app has kept macOS secure input on for more than 3 seconds (usually a password field left focused): global shortcuts, dictation apps and remaps don't see your keys then, and the menu names the app and how to free them. Quit stops it until your next login; after a crash it restarts by itself.
 
 | Command | What it does |
 |---|---|

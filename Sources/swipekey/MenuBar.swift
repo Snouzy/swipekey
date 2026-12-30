@@ -8,6 +8,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let store: ConfigStore
+    private let secureInput: SecureInputMonitor
     private let reload: () -> Void
     private let openSettings: () -> Void
     private var lastGesture: String?
@@ -15,8 +16,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private var permissionTimer: Timer?
 
     /// `reload` restarts swipekey with the config file as it is now.
-    init(store: ConfigStore, reload: @escaping () -> Void, openSettings: @escaping () -> Void) {
+    init(store: ConfigStore, secureInput: SecureInputMonitor, reload: @escaping () -> Void, openSettings: @escaping () -> Void) {
         self.store = store
+        self.secureInput = secureInput
         self.reload = reload
         self.openSettings = openSettings
         super.init()
@@ -24,6 +26,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         refreshIcon()
+        secureInput.onChange = { [weak self] in self?.refreshIcon() }
         // The permission can be granted or revoked at any time: keep the icon honest.
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -49,7 +52,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     private func refreshIcon() {
         guard let button = item.button else { return }
-        let symbol = canPostEvents ? "hand.draw" : "exclamationmark.triangle"
+        let symbol = !canPostEvents ? "exclamationmark.triangle"
+            : secureInput.blocker != nil ? "lock.trianglebadge.exclamationmark" : "hand.draw"
         if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Swipekey") {
             button.image = image
             button.title = ""
@@ -63,6 +67,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     private var status: String {
         if !canPostEvents { return "can't send keystrokes" }
+        if let blocker = secureInput.blocker { return blocker.title }
         return store.engine.isEnabled ? "running" : "paused"
     }
 
@@ -72,6 +77,13 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let config = store.config
         menu.removeAllItems()
         menu.addItem(disabled("Swipekey: \(status)"))
+        if let blocker = secureInput.blocker {
+            // The status line tells the permission problem first: say this one too.
+            if !canPostEvents { menu.addItem(disabled(blocker.title)) }
+            menu.addItem(disabled(blocker.advice))
+            if blocker.app != nil { menu.addItem(action("Go to \(blocker.name)", #selector(showBlocker))) }
+            menu.addItem(.separator())
+        }
         if !canPostEvents {
             menu.addItem(action("Open Accessibility settings…", #selector(openAccessibility)))
         }
@@ -139,6 +151,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc private func toggleEnabled() {
         store.engine.isEnabled.toggle()
         refreshIcon()
+    }
+
+    @objc private func showBlocker() {
+        secureInput.blocker?.app?.activate(options: [.activateIgnoringOtherApps])
     }
 
     @objc private func openAccessibility() {

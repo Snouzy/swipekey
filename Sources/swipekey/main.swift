@@ -184,10 +184,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 let appDelegate = AppDelegate()
 app.delegate = appDelegate
 var menuBar: MenuBar?
+let secureInput = SecureInputMonitor()
+secureInput.onLog = log
+secureInput.start()
 
 func showMenuBar(_ shown: Bool) {
     if shown, menuBar == nil {
-        menuBar = MenuBar(store: store, reload: {
+        menuBar = MenuBar(store: store, secureInput: secureInput, reload: {
             do { try reloadConfig() } catch { MenuBar.show(error) }
         }, openSettings: openSettings)
     } else if !shown {
