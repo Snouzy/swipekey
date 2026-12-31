@@ -2,41 +2,46 @@ import XCTest
 @testable import SwipeKeyCore
 
 final class SecureInputTests: XCTestCase {
-    func testReadsTheHolderFromTheSession() {
-        XCTAssertEqual(SecureInput.holder(in: ["kCGSSessionSecureInputPID": 44142]), 44142)
-        XCTAssertNil(SecureInput.holder(in: ["kCGSSessionUserIDKey": 501]))
-        XCTAssertNil(SecureInput.holder(in: ["kCGSSessionSecureInputPID": 0]))
-        XCTAssertNil(SecureInput.holder(in: [:]))
+    func testReadsTheSession() {
+        XCTAssertTrue(SecureInput.isOn(in: ["kCGSSessionSecureInputPID": 44142]))
+        XCTAssertFalse(SecureInput.isOn(in: ["kCGSSessionUserIDKey": 501]))
+        XCTAssertFalse(SecureInput.isOn(in: ["kCGSSessionSecureInputPID": 0]))
+        XCTAssertFalse(SecureInput.isOn(in: [:]))
     }
 
     func testTypingAPasswordTellsNothing() {
         var watch = SecureInputWatch(patience: 3)
-        XCTAssertNil(watch.update(holder: 7, at: 10))
-        XCTAssertNil(watch.update(holder: 7, at: 12.9))
-        XCTAssertNil(watch.blocker)
-        XCTAssertNil(watch.update(holder: nil, at: 13))
-        // The next hold starts from zero.
-        XCTAssertNil(watch.update(holder: 7, at: 14))
-        XCTAssertNil(watch.blocker)
+        XCTAssertNil(watch.update(isOn: true, at: 10))
+        XCTAssertNil(watch.update(isOn: true, at: 12.9))
+        XCTAssertFalse(watch.isBlocked)
+        XCTAssertNil(watch.update(isOn: false, at: 13))
+        // The next one starts from zero.
+        XCTAssertNil(watch.update(isOn: true, at: 14))
+        XCTAssertFalse(watch.isBlocked)
     }
 
-    func testALongHoldIsToldOnceThenItsEnd() {
+    func testALongBlockIsToldOnceThenItsEnd() {
         var watch = SecureInputWatch(patience: 3)
-        XCTAssertNil(watch.update(holder: 7, at: 10))
-        XCTAssertEqual(watch.update(holder: 7, at: 13), .blocked(by: 7))
-        XCTAssertEqual(watch.blocker, 7)
-        XCTAssertNil(watch.update(holder: 7, at: 14))
-        XCTAssertEqual(watch.update(holder: nil, at: 50), .freed(after: 40))
-        XCTAssertNil(watch.blocker)
-        XCTAssertNil(watch.update(holder: nil, at: 51))
+        XCTAssertNil(watch.update(isOn: true, at: 10))
+        XCTAssertEqual(watch.update(isOn: true, at: 13), .blocked)
+        XCTAssertTrue(watch.isBlocked)
+        XCTAssertNil(watch.update(isOn: true, at: 14))
+        XCTAssertEqual(watch.update(isOn: false, at: 50), .freed(after: 40))
+        XCTAssertFalse(watch.isBlocked)
+        XCTAssertNil(watch.update(isOn: false, at: 51))
     }
 
-    func testAnotherAppTakingOverIsNamedRightAway() {
-        var watch = SecureInputWatch(patience: 3)
-        XCTAssertNil(watch.update(holder: 7, at: 0))
-        XCTAssertNil(watch.update(holder: 8, at: 2))
-        XCTAssertEqual(watch.update(holder: 8, at: 3), .blocked(by: 8))
-        XCTAssertEqual(watch.update(holder: 7, at: 4), .blocked(by: 7))
-        XCTAssertEqual(watch.update(holder: nil, at: 6), .freed(after: 6))
+    func testRecognizesTestBrowsers() {
+        XCTAssertTrue(TestBrowsers.isTestBrowser("/Users/me/Library/Caches/ms-playwright/x/chrome-headless-shell"))
+        XCTAssertTrue(TestBrowsers.isTestBrowser("/x/chrome-headless-shell-real"))
+        XCTAssertTrue(TestBrowsers.isTestBrowser("/x/headless_shell"))
+        XCTAssertFalse(TestBrowsers.isTestBrowser("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
+        XCTAssertFalse(TestBrowsers.isTestBrowser("/x/chrome-headless-shell-mac-arm64/node"))
+    }
+
+    func testTestFoldersAreShortAndSaidOnce() {
+        XCTAssertEqual(
+            TestBrowsers.tidy(["/Users/me/dev/b", "/", "/Users/me/dev/a", "/Users/me/dev/b", "", "/Users/meg/c"], home: "/Users/me"),
+            ["~/dev/a", "~/dev/b", "/Users/meg/c"])
     }
 }
